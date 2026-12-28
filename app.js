@@ -16,7 +16,7 @@ function overview() {
     <p class="lead">All of our business research in one place.</p>
     <h2>Startups and investors</h2>
     <div class="cards">
-      <a class="card" href="#/all-companies"><strong>All companies</strong><span>${num(COUNTS.companies)} companies, with who backed them, where they're from and how they're doing.</span></a>
+      <a class="card" href="#/all-companies"><strong>All companies</strong><span>${num(COUNTS.companies)} companies, with industry, business type, revenue where it's known, and who backed them.</span></a>
       <a class="card" href="#/india"><strong>Indian companies</strong><span>${num(COUNTS.india)} companies from India, with city, rounds and investors.</span></a>
       <a class="card" href="#/yc"><strong>Y Combinator</strong><span>${num(COUNTS.yc)} companies in YC's public directory.</span></a>
       <a class="card" href="#/funds"><strong>VC funds</strong><span>${num(COUNTS.funds)} funds, ${num(COUNTS.withPortfolio)} with the companies they backed.</span></a>

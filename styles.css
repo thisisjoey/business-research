@@ -82,6 +82,8 @@ article { max-width: 720px; }
 .tile p { margin: 6px 0 0; font-size: 15px; line-height: 1.4; }
 .tile .meta, .tile .dim { color: var(--muted); font-size: 14px; }
 .tile .meta { margin-top: 6px; line-height: 1.4; }
+.tile .meta a { display: inline; font-size: inherit; }
+.tile .meta b { color: var(--ink); font-weight: 500; }
 .tile .open { margin-top: 6px; font-weight: 500; }
 .logo { flex: none; display: grid; place-items: center; width: 48px; height: 48px; overflow: hidden; border-radius: 8px; background: var(--side); color: var(--muted); font-size: 20px; font-weight: 600; }
 .logo img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
@@ -116,6 +118,7 @@ article { max-width: 720px; }
 .choice.wide { flex: 1 1 260px; }
 .advanced { margin-top: 14px; }
 .advanced > summary { width: fit-content; color: var(--accent); font-weight: 500; cursor: pointer; }
+.advanced h2 { margin: 16px 0 -4px; font-size: 16px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips:not(:empty) { margin-top: 16px; }
 .chips button:not(.link) { min-height: 34px; padding: 0 12px; border: 0; border-radius: 6px; background: #dfe8ff; color: #1d419f; font: inherit; font-size: 15px; cursor: pointer; }
