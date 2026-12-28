@@ -1,1 +1,16 @@
 .DS_Store
+
+# downloads and generated files of the build scripts
+__pycache__/
+scripts/*.pkl
+scripts/*.npy
+scripts/*.npz
+scripts/arr/
+scripts/crawl/
+scripts/ent/
+scripts/fd/
+scripts/lean/
+scripts/models/
+scripts/rev/
+scripts/sec/
+scripts/shots/

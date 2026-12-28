@@ -1,0 +1,5 @@
+HAND={'OpenAI':[6971,7686,10746,33622],'Cognition':[6690,8398],'Modal':[7560],'Modal Labs':[7560],'fal':[6770,21394],'Fal':[6770,21394],'Fal.ai':[6770,21394],'Lovable':[9529,11486],'Suno':[8198,18056],'Genspark':[14013,38312],
+'Cohere':[11320,21393],'Clay':[7264,11535],'Runway':[8141,14281],'Supabase':[4129,11490,22070],'n8n':[7369,28900],'Factory':[7293,12614],'Rogo':[7439,13964],'Gamma':[6803],'Black Forest Labs':[6648,21963],'Hebbia':[6825,14606],
+'Cyera':[7278,7840],'Arena':[6623],'Forge':[],'Cursor (Anysphere)':[6480,14507,25506],'Anysphere (Cursor)':[6480,14507,25506],'Lambda':[15537],'ClickHouse':[7822,10491,11933,26264],'Sentry':[10196],'Bolt (StackBlitz)':[9513,11298],'Stackblitz (Bolt.new)':[9513,11298],
+'Pocket':[823],'Morph':[2227],'Stan':[13760],'Tolan (Portola)':[9532,25501],'Viktor':[35041],'Shortcut':[],'GrowthX':[14988],'Haven':[16010],'Icon':[],'Hercules':[],'Latitude':[],'Turbo AI':[],'Photoroom':[4091,31110],'Shield AI':[]}
+HAND.update({'Fireworks AI':[7301],'Mecka AI':[7354],'Jenni.ai':[25503],'FyxerAI':[14983],'Praktika.ai':[28149],'Super.com':[26146]})
