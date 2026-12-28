@@ -2,7 +2,11 @@
 // data/directory.json holds companies as rows, plus who funded them:
 //   [name, website, profile, yc logo, description, founded, [sectors], country, [[standing, source]], website check,
 //    then for YC only: batch, team size, hiring, [tags], top company]
-//   funds: { fundId: [[company index], [year], [stage], stageIsAtInvestment] }   (0 and -1 mean unknown)
+//   funds: { investorId: [[company index], [year], [stage], [link source]] }
+//     year 0 is unknown. Stage 0 and up is the stage when it invested, -1 is unknown, and
+//     -2 and down is a stage the fund only lists for the company today: -(stage) - 2.
+//   rest: [[company index], [year], [stage], [link source], [investor names]], rounds the investors above don't cover
+//   more: { companyIndex: [Indian city, website was matched by name] }
 const YC = "ycombinator.com";
 
 const loadCompanies = () => load("directory").then(d => d.items ? d : Promise.all([d, load("funds")]).then(([d, funds]) => {
@@ -11,18 +15,23 @@ const loadCompanies = () => load("directory").then(d => d.items ? d : Promise.al
     i, name: r[0], url: r[1], profile: r[2], logo: r[3] && YC_LOGO + r[3], about: r[4], founded: r[5],
     sector: r[6].map(s => d.sectors[s]), country: at(d.countries, r[7]), site: r[9],
     standing: r[8].map(x => d.standings[x[0]][0]), why: r[8].map(x => d.sources[x[1]]),
+    city: d.more[i]?.[0] || "", guessed: !!d.more[i]?.[1],
     batch: r.length > 10 ? d.batches[r[10]] : "", team: r[11] || 0, hiring: !!r[12],
     tag: (r[13] || []).map(t => d.tags[t]), top: !!r[14], rounds: [], find: "",
   }));
   for (const f of funds) {
-    const [ids, years, stages, entry] = d.funds[f.id] || [[], [], [], 0];
-    ids.forEach((c, n) => items[c].rounds.push({ id: f.id, fund: f.name, year: years[n], stage: at(d.stages, stages[n]), entry }));
+    const [ids, years, stages, from] = d.funds[f.id] || [[], [], [], []];
+    ids.forEach((c, n) => items[c].rounds.push({ id: f.id, fund: f.name, kind: f.kind, year: years[n], entry: stages[n] >= 0,
+      stage: at(d.stages, stages[n] < -1 ? -stages[n] - 2 : stages[n]), from: d.linkSources[from[n]] }));
   }
+  for (const c of items) c.backers = c.rounds.length;
+  d.rest[0].forEach((c, n) => items[c].rounds.push({ id: "", fund: "", names: d.rest[4][n], year: d.rest[1][n], entry: true,
+    stage: at(d.stages, d.rest[2][n]), from: d.linkSources[d.rest[3][n]] }));
   for (const c of items) {
     c.first = c.rounds.reduce((y, r) => r.year && (!y || r.year < y) ? r.year : y, 0);
     c.last = c.rounds.reduce((y, r) => Math.max(y, r.year), 0);
     c.find = `${c.name} ${host(c.url)}`.toLowerCase();
-    c.words = `${c.find} ${c.about} ${c.sector.join(" ")} ${c.tag.join(" ")} ${c.country}`.toLowerCase();
+    c.words = `${c.find} ${c.about} ${c.sector.join(" ")} ${c.tag.join(" ")} ${c.country} ${c.city}`.toLowerCase();
   }
   return Object.assign(d, { items, fundList: funds });
 }));
@@ -32,9 +41,11 @@ const NONE = "No data";
 const PICKS = {
   standing: { label: "Current standing", get: c => c.standing, all: true, order: d => d.standings.map(s => s[0]) },
   sector: { label: "Sector", get: c => c.sector, all: true, none: true },
-  stage: { label: "Stage or series", get: c => c.rounds.map(r => r.stage), order: d => d.stages, none: true },
+  stage: { label: "Stage or series", get: c => c.rounds.map(r => r.stage), order: () => STAGE_ORDER, none: true },
   country: { label: "Country of origin", get: c => [c.country], none: true },
   fund: { label: "Backed by", get: c => c.rounds.map(r => r.fund), all: true, more: true },
+  kind: { label: "Type of investor", get: c => c.rounds.map(r => r.kind), all: true, more: true },
+  city: { label: "City or state (India)", get: c => [c.city], more: true },
   batch: { label: "YC batch", get: c => [c.batch], order: d => d.batches, more: true },
   tag: { label: "YC tag", get: c => c.tag, all: true, more: true },
 };
@@ -43,7 +54,7 @@ const RANGES = {
   year: { label: "Funding year" },
   founded: { label: "Founded", get: c => c.founded, more: true },
   team: { label: "Team size", get: c => c.team, more: true },
-  backers: { label: "Number of backers", get: c => c.rounds.length, more: true },
+  backers: { label: "Number of backers", get: c => c.backers, more: true },
 };
 const CHOICES = {
   site: { label: "Website", options: { live: "Live", down: "Not loading" }, test: (c, v) => c.site === (v === "live" ? 1 : 2) },
@@ -51,7 +62,7 @@ const CHOICES = {
   top: { label: "YC top company", options: { yes: "Top companies only" }, test: c => c.top },
 };
 const SORTS = {
-  backers: ["Most backers", (a, b) => b.rounds.length - a.rounds.length],
+  backers: ["Most backers", (a, b) => b.backers - a.backers],
   newest: ["Latest funding year", (a, b) => b.last - a.last],
   oldest: ["Earliest funding year", (a, b) => (a.first || 9999) - (b.first || 9999)],
   founded: ["Newest founded", (a, b) => b.founded - a.founded],
@@ -94,24 +105,29 @@ function matcher(f, baseFund) {
     && Object.keys(CHOICES).every(k => !f[k] || CHOICES[k].test(c, f[k]));
 }
 
-const roundText = r => [r.fund, r.entry && r.stage, r.year].filter(Boolean).join(", ") + (r.stage && !r.entry ? ` (listed as ${r.stage})` : "");
+const roundText = r => [r.fund || r.names || "Investor not named", r.entry && r.stage, r.year].filter(Boolean).join(", ")
+  + (r.stage && !r.entry ? ` (listed as ${r.stage})` : "") + (r.from.startsWith("Shark Tank") ? " (Shark Tank India, agreed on air)" : "");
 function companyTile(c, baseFund) {
-  const rounds = [...c.rounds].sort((a, b) => (b.id === baseFund) - (a.id === baseFund) || (b.year > 0) - (a.year > 0) || a.year - b.year);
-  const li = r => `<li>${esc(roundText(r))}</li>`;
+  const order = (a, b) => (b.id === baseFund) - (a.id === baseFund) || (b.year > 0) - (a.year > 0) || a.year - b.year;
+  const known = c.rounds.filter(r => r.id).sort(order), other = c.rounds.filter(r => !r.id).sort(order);
+  const li = r => `<li title="Recorded by: ${esc(r.from)}">${esc(roundText(r))}</li>`;
+  const rows = (label, all) => !all.length ? "" : `<span class="meta backed">${label}</span><ul class="rounds">${all.slice(0, 2).map(li).join("")}</ul>
+    ${all.length > 2 ? `<details><summary>${all.length - 2} more</summary><ul class="rounds">${all.slice(2).map(li).join("")}</ul></details>` : ""}`;
+  const mine = baseFund && baseFund !== YC && known.find(r => r.id === baseFund);
   const facts = [c.founded && `Founded ${c.founded}`, c.team && `${num(c.team)} people`, c.batch && `YC ${c.batch}`].filter(Boolean);
-  return tile({ name: c.name, url: c.url, src: c.logo, profile: c.profile, note: c.about, meta: `
+  return tile({ name: c.name, url: c.url, guessed: c.guessed, src: c.logo, profile: c.profile, note: c.about, meta: `
     <ul class="tags">${c.standing.map((t, i) => `<li class="tag ${esc(t.toLowerCase().replace(/[^a-z]+/g, "-"))}" title="${esc(c.why[i])}">${esc(t)}</li>`).join("")}</ul>
-    <span class="meta">Country of origin: ${esc(c.country || "no data")}</span>
+    <span class="meta">Country of origin: ${esc(c.country || "no data")}${c.city && c.country === "India" ? ` (${esc(c.city)})` : ""}</span>
     ${c.sector.length ? `<span class="meta">${esc(c.sector.slice(0, 3).join("; "))}</span>` : ""}
     ${facts.length ? `<span class="meta">${esc(facts.join(", "))}</span>` : ""}
-    <span class="meta backed">Backed by</span><ul class="rounds">${rounds.slice(0, 2).map(li).join("")}</ul>
-    ${rounds.length > 2 ? `<details><summary>${rounds.length - 2} more</summary><ul class="rounds">${rounds.slice(2).map(li).join("")}</ul></details>` : ""}` });
+    ${rows("Backed by", known)}${rows(known.length ? "Other rounds on record" : "Funding rounds on record", other)}
+    ${mine ? `<span class="meta">Source: ${esc(mine.from)}</span>` : ""}` });
 }
 
 function saveCsv(list, title) {
   const cell = v => { v = String(v ?? ""); if (/^[=+\-@]/.test(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; };
-  const rows = [["Name", "Website", "Description", "Sectors", "Country of origin", "Current standing", "Standing based on", "Founded", "First funding year on record", "Backed by", "Number of backers", "YC batch", "Team size"],
-    ...list.map(c => [c.name, c.url, c.about, c.sector.join("; "), c.country || NONE, c.standing.join("; "), c.why.join("; "), c.founded || "", c.first || "", c.rounds.map(r => roundText(r)).join("; "), c.rounds.length, c.batch, c.team || ""])];
+  const rows = [["Name", "Website", "Description", "Sectors", "Country of origin", "City or state (India)", "Current standing", "Standing based on", "Founded", "First funding year on record", "Backed by", "Number of backers", "Other rounds on record", "Funding recorded by", "Website matched by name", "YC batch", "Team size"],
+    ...list.map(c => [c.name, c.url, c.about, c.sector.join("; "), c.country || NONE, c.city, c.standing.join("; "), c.why.join("; "), c.founded || "", c.first || "", ...[r => r.id, r => !r.id].map(f => c.rounds.filter(f).map(roundText).join("; ")).flatMap((t, i) => i ? [t] : [t, c.backers]), unique(c.rounds.map(r => r.from)).join("; "), c.guessed ? "Yes" : "", c.batch, c.team || ""])];
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" }));
   a.download = `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`;
@@ -129,12 +145,22 @@ function summary(items, fund) {
     <div><dt>Current standing</dt><dd>${top(c => c.standing, 6)}</dd></div>
     <div><dt>Top sectors</dt><dd>${top(c => c.sector, 4)}</dd></div>
     <div><dt>Countries of origin</dt><dd>${top(c => [c.country], 5)}</dd></div>
-    <div><dt>First invested</dt><dd>${years.length ? `${Math.min(...years)} to ${Math.max(...years)}, known for ${num(years.length)} of ${num(items.length)}` : "No data"}</dd></div></dl>`;
+    <div><dt>First investments</dt><dd>${years.length ? `${Math.min(...years)} to ${Math.max(...years)}, known for ${num(years.length)} of ${num(items.length)}` : "No data"}</dd></div></dl>`;
 }
 
-function explorer({ d, title, lead, back = "", baseFund = "" }) {
+// Where the Indian funding records come from.
+const SOURCES = `<details class="guide"><summary>Where the Indian funding data comes from</summary><dl>
+  <div><dt>Funds' own websites</dt><dd>Portfolio pages of Indian funds, angel networks and incubators.</dd></div>
+  <div><dt><a href="https://startuptalky.com/" target="_blank" rel="noopener noreferrer">StartupTalky</a></dt><dd>Funding tables for 2014 and 2019 to 2026, and pages on individual investors. Investor pages rarely give a year.</dd></div>
+  <div><dt><a href="https://www.openml.org/d/43310" target="_blank" rel="noopener noreferrer">Trak.in funding list</a></dt><dd>Indian funding rounds from 2015 to 2020, public domain.</dd></div>
+  <div><dt><a href="https://github.com/Rama-Mwenda/Indian_Ecosystem_Analysis" target="_blank" rel="noopener noreferrer">Indian startup funding data</a></dt><dd>Funding rounds from 2018 to 2021.</dd></div>
+  <div><dt><a href="https://data.mendeley.com/datasets/26z825m62x/1" target="_blank" rel="noopener noreferrer">Fliar Research, Indian Startup Funding Rounds 2015–2026</a></dt><dd>A free sample of 5,006 rounds under <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>, for non-commercial use only. Changed here: an investor, year or stage is used only when the quoted news sentence supports it.</dd></div>
+  <div><dt><a href="https://en.wikipedia.org/wiki/Shark_Tank_India" target="_blank" rel="noopener noreferrer">Wikipedia, Shark Tank India</a></dt><dd>Seasons 1 to 5, CC BY-SA. These deals were agreed on air and some may never have closed. The year is the season's.</dd></div>
+  <div><dt>Gaps</dt><dd>A year is the first investment on record, which may not be the first one made. People are matched by name, so two investors with the same name can be merged.</dd></div></dl></details>`;
+
+function explorer({ d, title, lead, back = "", baseFund = "", only, sources = false }) {
   const main = $("main"), at = location.hash.split("?")[0];
-  const items = baseFund ? (d.funds[baseFund]?.[0] || []).map(i => d.items[i]) : d.items;
+  const items = baseFund ? (d.funds[baseFund]?.[0] || []).map(i => d.items[i]) : only ? d.items.filter(only) : d.items;
   const f = readFilters(); let shown = PAGE, hits = [];
 
   const options = {};
@@ -156,7 +182,7 @@ function explorer({ d, title, lead, back = "", baseFund = "" }) {
   const of = (group, more, draw) => Object.keys(group).filter(k => !!group[k].more === more).map(draw).join("");
 
   main.innerHTML = `${back}<h1>${esc(title)}</h1><p class="lead">${lead}</p>${baseFund ? summary(items, baseFund) : ""}
-    <details class="guide"><summary>What the standing tags mean</summary><dl>${d.standings.map(([t, m]) => `<div><dt>${esc(t)}</dt><dd>${esc(m)}</dd></div>`).join("")}</dl></details>
+    <details class="guide"><summary>What the standing tags mean</summary><dl>${d.standings.map(([t, m]) => `<div><dt>${esc(t)}</dt><dd>${esc(m)}</dd></div>`).join("")}</dl></details>${sources ? SOURCES : ""}
     <div class="tools"><input type="search" id="q" placeholder="Search names, websites and descriptions" aria-label="Search names, websites and descriptions">
       <label class="sort">Sort by <select id="sort"><option value="">${baseFund ? "Default order" : "Most backers"}</option>${
         Object.entries(SORTS).filter(([k]) => baseFund || k !== "backers").map(([k, s]) => `<option value="${k}">${s[0]}</option>`).join("")}</select></label></div>
@@ -266,12 +292,16 @@ async function withCompanies(show) {
   }
 }
 const companiesPage = () => withCompanies(d => explorer({ d, title: "All companies",
-  lead: "Companies backed by YC or another fund, with whatever funding details those investors publish." }));
+  sources: true, lead: "Companies backed by YC, a fund or an individual investor, with the funding details on record." }));
+const indiaPage = () => withCompanies(d => explorer({ d, title: "Indian companies", only: c => c.country === "India", sources: true,
+  lead: "Companies founded or based in India, with their funding rounds, investors, city and standing." }));
 const ycPage = () => withCompanies(d => explorer({ d, title: "Y Combinator", baseFund: YC,
   lead: "Every company in YC's public directory, newest batch first. Funding year is the year of the YC batch." }));
 const fundPage = id => withCompanies(d => {
   const f = d.fundList.find(x => x.id === id);
-  if (!f || !d.funds[id]) { $("main").innerHTML = `<h1>Fund not found</h1><p><a href="#/funds">See all VC funds</a></p>`; return; }
-  explorer({ d, title: f.name, baseFund: id, back: `<a class="back" href="#/funds">Back to VC funds</a>`,
-    lead: `<a href="${esc(web(f.url))}" target="_blank" rel="noopener noreferrer">${esc(host(f.url))}</a>. ${esc(f.note)}` });
+  if (!f || !d.funds[id]) { $("main").innerHTML = `<h1>Investor not found</h1><p><a href="#/funds">See all VC funds</a> or <a href="#/investors">individual investors</a></p>`; return; }
+  const person = f.kind === PERSON;
+  explorer({ d, title: f.name, baseFund: id, sources: person,
+    back: person ? `<a class="back" href="#/investors">Back to individual investors</a>` : `<a class="back" href="#/funds">Back to VC funds</a>`,
+    lead: `${web(f.url) ? `<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(host(f.url))}</a>. ` : ""}${esc(f.note)}` });
 });

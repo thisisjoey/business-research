@@ -1,4 +1,4 @@
-// Pages for companies, YC and VC funds. Data lives in data/*.json.
+// Pages for companies, YC, VC funds and individual investors. Data lives in data/*.json.
 const PAGE = 90;
 const num = n => Number(n).toLocaleString("en-US");
 const load = (() => {
@@ -23,12 +23,12 @@ addEventListener("error", e => {
   if (e.target.matches?.(".logo img")) e.target.replaceWith(e.target.dataset.initial);
 }, true);
 
-function tile({ name, url, src, meta = "", note = "", profile }) {
+function tile({ name, url, src, meta = "", note = "", profile, guessed, person }) {
   const link = web(url) || web(profile);
   const label = web(url) ? host(url) : link ? "Fund's profile page" : "No website found";
   return `<li class="tile">${logo(name, web(url), src)}<div>
     <strong>${esc(name)}</strong>
-    ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : `<span class="dim">${label}</span>`}
+    ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>${guessed ? ` <span class="dim">matched by name</span>` : ""}` : person ? "" : `<span class="dim">${label}</span>`}
     ${note ? `<p>${esc(note)}</p>` : ""}${meta}</div></li>`;
 }
 
@@ -82,31 +82,41 @@ async function withData(names, show) {
 const unique = a => [...new Set(a.filter(Boolean))];
 
 
-// funds.json rows: { id, name, url, country, count, note, sectors, stages, countries, standing, years }
-function fundsPage() {
-  withData(["funds"], funds => {
+// funds.json rows: { id, name, kind, url, country, count, note, sectors, stages, countries, standing, years, shark }
+const PERSON = "Individual investor";
+const fundsPage = () => investorList(false), investorsPage = () => investorList(true);
+function investorList(people) {
+  withData(["funds"], rows => {
+    const funds = rows.filter(f => (f.kind === PERSON) === people);
     const all = get => { const n = new Map(); funds.forEach(f => get(f).forEach(v => n.set(v, (n.get(v) || 0) + 1))); return [...n].sort((a, b) => b[1] - a[1]).map(x => x[0]); };
     const pairs = o => Object.entries(o).map(([k, n]) => `${num(n)} ${k.toLowerCase()}`).join(", ");
     browser({
-      title: "VC funds", noun: "funds", items: funds,
-      csv: [["fund-companies.csv", "Download every fund's companies (CSV)"], ["vc-funds.csv", "Download the fund list (CSV)"]],
-      lead: "Venture funds, accelerators and corporate investors. Open a fund to see and filter the companies it backed.",
+      title: people ? "Individual investors" : "VC funds", noun: people ? "investors" : "funds", items: funds,
+      csv: people ? [["individual-investors.csv", "Download the investor list (CSV)"], ["fund-companies.csv", "Download every investor's companies (CSV)"]]
+        : [["fund-companies.csv", "Download every fund's companies (CSV)"], ["vc-funds.csv", "Download the fund list (CSV)"]],
+      lead: people ? "People named as investors in Indian startups. Open a person to see and filter the companies they backed. Portfolios come from published rounds, so they are not complete."
+        : "Venture funds, angel networks, accelerators and corporate investors. Open a fund to see and filter the companies it backed.",
       text: f => `${f.name} ${host(f.url)}`,
       filters: [
-        { label: "Fund based anywhere", options: unique(funds.map(f => f.country)).sort(), test: (f, v) => f.country === v },
+        people ? { label: "Any source", options: ["On Shark Tank India", "Not on Shark Tank India"], test: (f, v) => !!f.shark === (v[0] === "O") }
+          : { label: "Any type", options: unique(funds.map(f => f.kind)).sort(), test: (f, v) => f.kind === v },
+        !people && { label: "Fund based anywhere", options: unique(funds.map(f => f.country)).sort(), test: (f, v) => f.country === v },
         { label: "Any main sector", options: all(f => f.sectors).sort(), test: (f, v) => f.sectors.includes(v) },
         { label: "Any stage", options: STAGE_ORDER.filter(s => funds.some(f => f.stages.includes(s))), test: (f, v) => f.stages.includes(v) },
         { label: "Backs companies from", options: all(f => f.countries).sort(), test: (f, v) => f.countries.includes(v) },
-        { label: "Any portfolio size", options: ["100 or more", "25 to 99", "1 to 24", "Not collected yet"], test: (f, v) => v[0] === "N" ? !f.count : v === "100 or more" ? f.count >= 100 : v === "25 to 99" ? f.count >= 25 && f.count < 100 : f.count > 0 && f.count < 25 },
-      ],
+        { label: "Any portfolio size", options: Object.keys(SIZES).filter(k => funds.some(f => SIZES[k](f.count))), test: (f, v) => SIZES[v](f.count) },
+      ].filter(Boolean),
       sorts: [["Most companies", (a, b) => b.count - a.count], ["Most recent investment", (a, b) => (b.years[1] || 0) - (a.years[1] || 0)], ["Name, A to Z", (a, b) => a.name.localeCompare(b.name)]],
-      draw: f => tile({ name: f.name, url: f.url, meta: `
+      draw: f => tile({ name: f.name, url: f.url, person: people, meta: `
+        ${people ? "" : `<span class="meta">${esc(f.kind)}</span>`}
         ${f.country ? `<span class="meta">${esc(f.country)}</span>` : ""}
         ${f.sectors.length ? `<span class="meta">Mostly ${esc(f.sectors.join("; "))}</span>` : ""}
         ${Object.keys(f.standing).length ? `<span class="meta">${esc(pairs(f.standing))}</span>` : ""}
         ${f.years.length ? `<span class="meta">First investments ${f.years[0] === f.years[1] ? f.years[0] : `${f.years[0]} to ${f.years[1]}`}</span>` : ""}
+        ${f.shark ? `<span class="meta">${num(f.shark)} agreed on air on Shark Tank India</span>` : ""}
         ${f.count ? `<a class="open" href="${f.id === "ycombinator.com" ? "#/yc" : `#/fund/${encodeURIComponent(f.id)}`}">See ${num(f.count)} ${f.count === 1 ? "company" : "companies"}</a>` : `<span class="meta">Companies not collected yet</span>`}` }),
     });
   });
 }
-const STAGE_ORDER = ["Pre-seed", "Seed", "Early stage", "Series A", "Series B", "Series C", "Series D or later", "Growth"];
+const STAGE_ORDER = ["Pre-seed", "Angel round", "Seed", "Early stage", "Pre-Series A", "Series A", "Series B", "Series C", "Series D or later", "Growth", "Debt", "YC batch"];
+const SIZES = { "100 or more": n => n >= 100, "25 to 99": n => n >= 25 && n < 100, "10 to 24": n => n >= 10 && n < 25, "2 to 9": n => n > 1 && n < 10, "1": n => n === 1, "Not collected yet": n => !n };

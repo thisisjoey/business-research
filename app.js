@@ -17,8 +17,10 @@ function overview() {
     <h2>Startups and investors</h2>
     <div class="cards">
       <a class="card" href="#/all-companies"><strong>All companies</strong><span>${num(COUNTS.companies)} companies, with who backed them, where they're from and how they're doing.</span></a>
+      <a class="card" href="#/india"><strong>Indian companies</strong><span>${num(COUNTS.india)} companies from India, with city, rounds and investors.</span></a>
       <a class="card" href="#/yc"><strong>Y Combinator</strong><span>${num(COUNTS.yc)} companies in YC's public directory.</span></a>
       <a class="card" href="#/funds"><strong>VC funds</strong><span>${num(COUNTS.funds)} funds, ${num(COUNTS.withPortfolio)} with the companies they backed.</span></a>
+      <a class="card" href="#/investors"><strong>Individual investors</strong><span>${num(COUNTS.people)} people who back Indian startups, and their portfolios.</span></a>
     </div>`;
 }
 const sectionPage = s => `<h1>${esc(s.name)}</h1><p class="lead">${esc(s.about)}</p>${list(inSection(s.id))}`;
@@ -40,8 +42,8 @@ function render() {
   const [, kind, id] = location.hash.split("?")[0].split("/");
   const research = kind === "research" && RESEARCH.find(r => r.id === id);
   const section = kind === "section" && sectionOf(id);
-  const dir = { "all-companies": companiesPage, yc: ycPage, funds: fundsPage, fund: fundPage }[kind];
-  const active = dir ? (kind === "fund" ? "funds" : kind) : research ? research.section : section ? section.id : kind ? null : "";
+  const dir = { "all-companies": companiesPage, india: indiaPage, yc: ycPage, funds: fundsPage, investors: investorsPage, fund: fundPage }[kind];
+  const active = dir ? (kind !== "fund" ? kind : (id || "").startsWith("person") ? "investors" : "funds") : research ? research.section : section ? section.id : kind ? null : "";
 
   $("main").innerHTML = research ? researchPage(research)
     : section ? sectionPage(section)
@@ -53,8 +55,10 @@ function render() {
     `<a href="${href}" ${key === active ? 'aria-current="page"' : ""}>${esc(name)}<span>${count}</span></a>`;
   $("nav").innerHTML = link("#/", "Overview", "") + `<p>Startups and investors</p>` +
     link("#/all-companies", "All companies", "all-companies", num(COUNTS.companies)) +
+    link("#/india", "Indian companies", "india", num(COUNTS.india)) +
     link("#/yc", "Y Combinator", "yc", num(COUNTS.yc)) +
-    link("#/funds", "VC funds", "funds", num(COUNTS.funds));
+    link("#/funds", "VC funds", "funds", num(COUNTS.funds)) +
+    link("#/investors", "Individual investors", "investors", num(COUNTS.people));
 
   if (dir) dir(decodeURIComponent(id || ""));
   document.title = `${$("main").querySelector("h1").textContent} | Business Research`;

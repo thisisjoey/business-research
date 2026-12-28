@@ -1,1 +1,1 @@
-const COUNTS = {"companies": 52243, "yc": 6426, "funds": 1187, "withPortfolio": 760, "updated": "2026-12-28", "fundingYear": 14974, "stage": 12973, "founded": 8576, "sector": 21470, "country": 19785, "standing": 31111, "description": 23401};
+const COUNTS = {"companies": 62765, "yc": 6426, "funds": 1781, "withPortfolio": 1401, "people": 2185, "india": 8864, "updated": "2026-12-28", "fundingYear": 22352, "stage": 18355, "founded": 13459, "sector": 36152, "country": 35866, "standing": 45571, "description": 39749};
